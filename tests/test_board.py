@@ -7,6 +7,7 @@ covers every target status, then checks write_board's outputs.
 from __future__ import annotations
 
 import json
+import re
 import shutil
 import subprocess
 from pathlib import Path
@@ -469,10 +470,40 @@ def test_safe_area_bands_come_from_the_platform_data(tmp_path):
 
     job_dir = tmp_path / "job"
     manifest = _manifest(job_dir)
-    html = Path(write_board(job_dir, manifest)["board"]).read_text(encoding="utf-8")
+    paths = write_board(job_dir, manifest)
     ids = {target.id for target in covered}
-    assert html.count("data-toggle-safe-area>") == sum(target["id"] in ids for target in manifest["targets"]) > 0
+    expected = sum(target["id"] in ids for target in manifest["targets"])
+    assert expected > 0
+    for key in ("board", "board_inline"):
+        html = Path(paths[key]).read_text(encoding="utf-8")
+        assert html.count("data-toggle-safe-area>") == expected
+        assert html.count('aria-pressed="false" data-toggle-safe-area>') == expected
 
+
+@pytest.mark.parametrize("key", ["board", "board_inline"])
+def test_safe_area_toggle_keeps_pressed_label_and_bands_in_sync(tmp_path, key):
+    node = shutil.which("node")
+    if not node:
+        pytest.skip("Node.js is needed to exercise the generated board's JavaScript")
+
+    job_dir = tmp_path / "job"
+    manifest = _manifest(job_dir)
+    reel = next(target for target in manifest["targets"] if target["id"] == "instagram_reel")
+    manifest["targets"].append({**reel, "id": "instagram_story"})
+    path = Path(write_board(job_dir, manifest)[key])
+    html = path.read_text(encoding="utf-8")
+    # The fake DOM tracks the show class; the embedded CSS defines its visible effect.
+    assert re.search(r"\.safe\s*\{[^}]*\bdisplay:\s*none\s*;", html)
+    assert re.search(r"\.safe\.show\s*\{[^}]*\bdisplay:\s*block\s*;", html)
+
+    fixture = Path(__file__).resolve().parent / "fixtures" / "board_safe_area.cjs"
+    run = subprocess.run([node, str(fixture), str(path)], capture_output=True, text=True, timeout=10)
+    assert run.returncode == 0, run.stderr
+    hidden = ["false", "Show safe area", False]
+    shown = ["true", "Hide safe area", True]
+    assert json.loads(run.stdout) == [
+        [hidden, hidden], [shown, hidden], [hidden, hidden], [hidden, shown], [hidden, hidden],
+    ]
 
 def _copy_card_tag_line(tmp_path: Path, text: str) -> str:
     from postkitty.engine.board.board import Ctx, build_copy_card
