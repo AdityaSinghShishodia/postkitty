@@ -126,4 +126,5 @@ def check_text(result: dict) -> str:
     lines = [f"{name} {verdict} for {result['target']}."]
     lines += [f"  Fix: {message}" for message in fails]
     lines += [f"  Advice: {message}" for message in advice]
+    lines += [f"  Not checked: {c['message']}" for c in found if c["status"] == "skipped"]
     return "\n".join(lines)

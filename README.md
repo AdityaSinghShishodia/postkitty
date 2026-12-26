@@ -221,7 +221,7 @@ In a Hermes chat:
 - `/postkitty` shows what it does, example requests and every target with its size and limits.
 - `/postkitty tiktok` shows one platform.
 - `/postkitty doctor` checks your setup and prints one fix line for each problem.
-- `/postkitty check clip.mp4 tiktok` checks a file against a target.
+- `/postkitty check clip.mp4 tiktok` checks a file against a target. Each skipped check appears on its own `Not checked:` line, even when the file passes.
 
 In a terminal, for scripts, cron jobs and release automation:
 

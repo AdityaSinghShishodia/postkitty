@@ -192,3 +192,28 @@ def test_unused_captions_print_a_note_in_text_mode(tmp_path, out_dir, capsys):
     assert cli.run(parse("make", str(photo), "--platforms", "x", "--captions", "talk.srt")) == 0
     note = "note: --captions was not used, because captions apply to video targets only"
     assert capsys.readouterr().out.splitlines().count(note) == 1
+
+
+def test_check_text_reports_skipped_checks_without_changing_the_verdict():
+    result = {"file": "clip.mp4", "target": "tiktok", "pass": True, "checks": "all checks pass"}
+    verdict = "clip.mp4 passes every check that blocks an upload for tiktok."
+    assert command.check_text(result) == verdict
+
+    result["checks"] = [{"status": "skipped", "message": "Codec unavailable."}]
+    assert command.check_text(result).splitlines() == [verdict, "  Not checked: Codec unavailable."]
+
+    result["pass"] = False
+    result["checks"].extend(
+        [
+            {"status": "fail", "hard": True, "message": "Too long."},
+            {"status": "advisory", "message": "Try a shorter clip."},
+            {"status": "skipped", "message": "No metadata."},
+        ]
+    )
+    assert command.check_text(result).splitlines() == [
+        "clip.mp4 does not pass for tiktok.",
+        "  Fix: Too long.",
+        "  Advice: Try a shorter clip.",
+        "  Not checked: Codec unavailable.",
+        "  Not checked: No metadata.",
+    ]
