@@ -145,6 +145,35 @@ def open_job(out_dir: Path, job_id: str) -> Job:
     return Job(id=clean_id, root=root, created=_load_created(root))
 
 
+def list_jobs(out_dir: Path, limit: int = 20) -> list[dict]:
+    """The newest jobs in ``out_dir`` first. A job that cannot be read keeps its row, with the reason in ``error``."""
+    if limit < 1:
+        raise ValueError(f"limit must be 1 or more, got {limit}")
+    out = Path(out_dir).expanduser()
+    found = []
+    for path in out.glob("*/manifest.json"):
+        # A damaged manifest has no creation time to read, so its last write stands in.
+        created = datetime.fromtimestamp(path.stat().st_mtime).astimezone()
+        statuses, error = [], None
+        try:
+            manifest = load_manifest(open_job(out, path.parent.name))
+            created = datetime.fromisoformat(manifest["created"])
+            statuses = [item["status"] for item in manifest["targets"]]
+        except (OSError, ValueError, KeyError, TypeError) as exc:
+            error = str(exc)
+        board = path.with_name("board.html")
+        found.append((created, {
+            "id": path.parent.name,
+            "created": created.isoformat(timespec="seconds"),
+            "ready": sum(status in ("ready", "repaired") for status in statuses),
+            "failed": sum(status in ("failed", "skipped") for status in statuses),
+            "board": str(board) if board.is_file() else None,
+            "error": error,
+        }))
+    found.sort(key=lambda entry: entry[0].timestamp(), reverse=True)
+    return [row for _, row in found[:limit]]
+
+
 def manifest_template(job_id: str, created: str | None = None) -> dict:
     return {
         "schema": MANIFEST_SCHEMA,
