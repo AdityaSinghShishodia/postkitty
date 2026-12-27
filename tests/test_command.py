@@ -7,6 +7,7 @@ import re
 import pytest
 from PIL import Image
 from postkitty import cli, command, tools
+from postkitty.engine import job as jobs
 from postkitty.engine import platforms
 
 
@@ -247,3 +248,67 @@ def test_check_text_reports_skipped_checks_without_changing_the_verdict():
         "  Not checked: Codec unavailable.",
         "  Not checked: No metadata.",
     ]
+
+
+def test_cli_jobs_empty_and_missing_output_folder(out_dir, capsys):
+    assert not out_dir.exists()
+    assert cli.run(parse("jobs")) == 0
+    lines = capsys.readouterr().out.splitlines()
+    assert len(lines) == 1 and str(out_dir) in lines[0]
+
+    out_dir.mkdir()
+    assert cli.run(parse("jobs")) == 0
+    lines = capsys.readouterr().out.splitlines()
+    assert len(lines) == 1 and str(out_dir) in lines[0]
+
+
+def test_cli_jobs_lists_recent_jobs_with_counts_board_and_damaged_manifest(out_dir, capsys):
+    bad = jobs.create_job(out_dir, [], "bad")
+    bad.manifest_path.write_bytes(b"")
+    os.utime(bad.manifest_path, (1_700_000_000, 1_700_000_000))
+
+    older = jobs.create_job(out_dir, [], "older")
+    manifest = jobs.load_manifest(older)
+    manifest["created"] = "2026-01-01T10:00:00+00:00"
+    manifest["targets"] = [
+        {"id": "x_image", "status": "ready"},
+        {"id": "tiktok", "status": "repaired"},
+        {"id": "instagram_reel", "status": "failed"},
+        {"id": "youtube_short", "status": "skipped"},
+    ]
+    jobs.save_manifest(older, manifest)
+    board = older.root / "board.html"
+    board.write_text("<html></html>", encoding="utf-8")
+
+    newer = jobs.create_job(out_dir, [], "newer")
+    manifest = jobs.load_manifest(newer)
+    manifest["created"] = "2026-01-02T10:00:00+00:00"
+    manifest["targets"] = [{"id": "x_image", "status": "ready"}]
+    jobs.save_manifest(newer, manifest)
+
+    assert cli.run(parse("jobs")) == 0
+    lines = capsys.readouterr().out.splitlines()
+    assert len(lines) == 3
+    assert newer.id in lines[0] and "2026-01-02T10:00:00+00:00" in lines[0]
+    assert "1 ready, 0 failed or skipped" in lines[0] and "board.html" not in lines[0]
+    assert older.id in lines[1] and "2026-01-01T10:00:00+00:00" in lines[1]
+    assert "2 ready, 2 failed or skipped" in lines[1] and str(board) in lines[1]
+    assert bad.id in lines[2] and "damaged" in lines[2]
+
+
+def test_cli_jobs_limit_and_usage(out_dir, capsys):
+    for _ in range(25):
+        jobs.create_job(out_dir, [], "post")
+
+    assert cli.run(parse("jobs")) == 0
+    assert len(capsys.readouterr().out.splitlines()) == 20
+
+    assert cli.run(parse("jobs", "--limit", "5")) == 0
+    assert len(capsys.readouterr().out.splitlines()) == 5
+
+    assert cli.run(parse("jobs", "--limit", "0")) == 2
+    captured = capsys.readouterr()
+    assert captured.out == "" and captured.err.startswith("postkitty:") and len(captured.err.splitlines()) == 1
+
+    assert cli.run(parse()) == 2
+    assert "jobs" in capsys.readouterr().out

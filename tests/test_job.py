@@ -1,4 +1,5 @@
 import json
+import os
 
 import pytest
 
@@ -167,3 +168,86 @@ def test_prune_work_drops_renders_and_keeps_what_redo_needs(tmp_path):
     left = sorted(path.relative_to(job.work).as_posix() for path in job.work.rglob("*") if path.is_file())
     assert left == sorted(kept)
     assert (job.work / "render").is_dir()
+
+
+def test_list_jobs_orders_newest_first_counts_targets_and_finds_board(tmp_path):
+    older = jobs.create_job(tmp_path, [], "older")
+    manifest = jobs.load_manifest(older)
+    manifest["created"] = "2026-01-01T10:00:00+00:00"
+    manifest["targets"] = [
+        {"id": "x_image", "status": "ready"},
+        {"id": "tiktok", "status": "repaired"},
+        {"id": "instagram_reel", "status": "failed"},
+        {"id": "youtube_short", "status": "skipped"},
+    ]
+    jobs.save_manifest(older, manifest)
+    board = older.root / "board.html"
+    board.write_text("<html></html>", encoding="utf-8")
+
+    newer = jobs.create_job(tmp_path, [], "newer")
+    manifest = jobs.load_manifest(newer)
+    manifest["created"] = "2026-01-02T10:00:00+00:00"
+    manifest["targets"] = [{"id": "x_image", "status": "ready"}]
+    jobs.save_manifest(newer, manifest)
+
+    (tmp_path / "note.txt").write_text("ignore", encoding="utf-8")
+    (tmp_path / "not-a-job").mkdir()
+
+    assert jobs.list_jobs(tmp_path) == [
+        {"id": newer.id, "created": "2026-01-02T10:00:00+00:00", "ready": 1, "failed": 0,
+         "board": None, "error": None},
+        {"id": older.id, "created": "2026-01-01T10:00:00+00:00", "ready": 2, "failed": 2,
+         "board": str(board), "error": None},
+    ]
+
+
+def test_list_jobs_limits_and_rejects_non_positive_limit(tmp_path):
+    assert jobs.list_jobs(tmp_path / "missing") == []
+    empty = tmp_path / "empty"
+    empty.mkdir()
+    assert jobs.list_jobs(empty) == []
+
+    out = tmp_path / "jobs"
+    ids = []
+    for minute in range(25):
+        job = jobs.create_job(out, [], "post")
+        jobs.save_manifest(job, {**jobs.load_manifest(job), "created": f"2026-01-01T10:{minute:02}:00+00:00"})
+        ids.insert(0, job.id)
+    assert [row["id"] for row in jobs.list_jobs(out)] == ids[:20]
+    assert [row["id"] for row in jobs.list_jobs(out, limit=5)] == ids[:5]
+    with pytest.raises(ValueError, match="limit"):
+        jobs.list_jobs(out, limit=0)
+
+
+def test_list_jobs_counts_the_texts_of_a_text_only_job(tmp_path):
+    job = jobs.create_job(tmp_path, [], "post")
+    copy = {"x": {"ok": True}, "linkedin": {"ok": True}, "bluesky": {"ok": False}}
+    jobs.save_manifest(job, {**jobs.load_manifest(job), "copy": copy})
+
+    row = jobs.list_jobs(tmp_path)[0]
+    assert (row["ready"], row["failed"], row["error"]) == (2, 1, None)
+
+
+def test_list_jobs_leaves_out_a_job_deleted_while_listing(tmp_path, monkeypatch):
+    job = jobs.create_job(tmp_path, [], "post")
+    found = [tmp_path / "gone" / "manifest.json", job.manifest_path]
+    monkeypatch.setattr(jobs.Path, "glob", lambda self, pattern: iter(found))
+
+    assert [row["id"] for row in jobs.list_jobs(tmp_path)] == [job.id]
+
+
+def test_list_jobs_reports_damaged_manifest_and_keeps_other_jobs(tmp_path):
+    bad = jobs.create_job(tmp_path, [], "bad")
+    bad.manifest_path.write_bytes(b'{"schema": "postkitty.manifest/1", "tar')
+    os.utime(bad.manifest_path, (1_700_000_000, 1_700_000_000))
+
+    good = jobs.create_job(tmp_path, [], "good")
+    manifest = jobs.load_manifest(good)
+    manifest["created"] = "2026-01-02T10:00:00+00:00"
+    jobs.save_manifest(good, manifest)
+
+    rows = jobs.list_jobs(tmp_path)
+    assert [row["id"] for row in rows] == [good.id, bad.id]
+    assert rows[0]["error"] is None and rows[0]["created"] == "2026-01-02T10:00:00+00:00"
+    assert rows[1]["error"] and "manifest.json is damaged" in rows[1]["error"]
+    assert rows[1]["ready"] == rows[1]["failed"] == 0

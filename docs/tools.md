@@ -173,6 +173,7 @@ hermes postkitty doctor
 | `hermes postkitty check FILE` | Checks a file against one target and prints the verdict. | `0` when the file passes, `1` when it fails |
 | `hermes postkitty platforms [name]` | Lists every target with its size and limits, or those of one platform. | `0`, or `2` when the platform name is unknown |
 | `hermes postkitty doctor` | Prints the setup check. | `0` when everything is in place, `1` otherwise |
+| `hermes postkitty jobs [--limit N]` | Lists recent jobs in the output folder, newest first, with target counts and the review board path when present. | `0`, or `2` when `--limit` is less than 1 |
 
 A bad argument or a file that cannot be read exits with `2`.
 

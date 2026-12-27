@@ -12,11 +12,11 @@ import sys
 from pathlib import Path
 
 from . import command, tools
-from .engine import doctor, pipeline, probe
+from .engine import doctor, job, pipeline, probe
 from .engine.detect import models
 from .engine.text import fit
 
-USAGE = "Usage: hermes postkitty <make|check|platforms|doctor> ..., see hermes postkitty --help"
+USAGE = "Usage: hermes postkitty <make|check|platforms|doctor|jobs> ..., see hermes postkitty --help"
 
 
 def setup(subparser: argparse.ArgumentParser) -> None:
@@ -41,6 +41,8 @@ def setup(subparser: argparse.ArgumentParser) -> None:
                       help="Do not split long X, Threads or Bluesky text into a thread")
     for parser in (setup_check, listing, check, make):
         parser.add_argument("--json", action="store_true", help="Print the result as one JSON object")
+    recent = subs.add_parser("jobs", help="List recent jobs in the output folder, newest first")
+    recent.add_argument("--limit", type=int, default=20, help="Maximum number of jobs to show")
 
 
 def _print_json(result: dict) -> None:
@@ -74,6 +76,8 @@ def run(args: argparse.Namespace) -> int:
                 return _check(args)
             if sub == "make":
                 return _make(args)
+            if sub == "jobs":
+                return _jobs(args)
     except (ValueError, KeyError, OSError, probe.ProbeError, pipeline.Unavailable, models.ModelUnavailable) as exc:
         message = tools.message(exc)
         if getattr(args, "json", False):
@@ -147,3 +151,17 @@ def _make(args: argparse.Namespace) -> int:
     else:
         print(f"job folder: {scan['job_dir']}")
     return 0 if ready else 1
+
+
+def _jobs(args: argparse.Namespace) -> int:
+    folder = pipeline.jobs_dir()
+    rows = job.list_jobs(folder, args.limit)
+    if not rows:
+        print(f"No jobs found in {folder}.")
+        return 0
+    width = max(len(row["id"]) for row in rows)
+    for row in rows:
+        counts = f"{row['ready']} ready, {row['failed']} failed or skipped"
+        detail = "manifest.json is damaged" if row["error"] else counts
+        print(f"{row['id']:<{width}}  {row['created']}  {detail}  {row['board'] or ''}".rstrip())
+    return 0
