@@ -81,6 +81,34 @@ def test_cli_make_counts_the_text_as_given_and_exits_zero_when_everything_is_rea
     assert "linkedin text" in (out := capsys.readouterr().out) and "over by 1500 characters" in out
 
 
+def test_cli_make_no_split_threads_fails_instead_of_splitting(tmp_path, capsys):
+    long_x = " ".join(["word"] * 70)
+    split_out = tmp_path / "split"
+    no_split_out = tmp_path / "no-split"
+    assert cli.run(parse("make", "--text", long_x, "--platforms", "x", "--out", str(split_out))) == 0
+    out = capsys.readouterr().out
+    assert "x text" in out and "ready/x/thread.txt" in out
+    assert len(list(split_out.glob("*/ready/x/thread.txt"))) == 1
+
+    args = parse("make", "--text", long_x, "--platforms", "x", "--no-split-threads", "--out", str(no_split_out))
+    assert cli.run(args) == 1
+    out = capsys.readouterr().out
+    assert any(line.startswith("x text") and "over by 69 weighted characters" in line for line in out.splitlines())
+    assert list(no_split_out.glob("*/ready/x/*")) == []
+
+    li_text = "word " * 900
+    li_split, li_no_split = tmp_path / "li-split", tmp_path / "li-no-split"
+    assert cli.run(parse("make", "--text", li_text, "--platforms", "linkedin", "--out", str(li_split))) == 1
+    default_lines = capsys.readouterr().out.splitlines()
+    args = parse("make", "--text", li_text, "--platforms", "linkedin", "--no-split-threads", "--out", str(li_no_split))
+    assert cli.run(args) == 1
+    no_split_lines = capsys.readouterr().out.splitlines()
+    assert default_lines[:-1] == no_split_lines[:-1]
+    assert "over by 1500 characters" in default_lines[0]
+    assert list(li_split.glob("*/ready/linkedin/*")) == []
+    assert list(li_no_split.glob("*/ready/linkedin/*")) == []
+
+
 @pytest.mark.parametrize("encoding", ["utf-8", "utf-8-sig"])
 def test_cli_make_reads_the_post_from_a_utf8_text_file(out_dir, tmp_path, capsys, encoding):
     post = "Héllo from the terminal 🐱"

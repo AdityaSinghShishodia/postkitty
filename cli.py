@@ -37,6 +37,8 @@ def setup(subparser: argparse.ArgumentParser) -> None:
     make.add_argument("--focus", help="auto, person:N, left, center, right or x:0.0-1.0")
     make.add_argument("--captions", help="An .srt or .vtt file to burn into every video target")
     make.add_argument("--out", help="Folder for the job; default: the output folder setting")
+    make.add_argument("--no-split-threads", action="store_true",
+                      help="Do not split long X, Threads or Bluesky text into a thread")
     for parser in (setup_check, listing, check, make):
         parser.add_argument("--json", action="store_true", help="Print the result as one JSON object")
 
@@ -111,7 +113,8 @@ def _make(args: argparse.Namespace) -> int:
             print(f"note: {note}")
     text_results = {}
     if text.strip():
-        written = pipeline.write({"job": scan["job"], "drafts": dict.fromkeys(scan["fit"], text)})
+        written = pipeline.write({"job": scan["job"], "drafts": dict.fromkeys(scan["fit"], text),
+                                  "split_threads": not args.no_split_threads})
         text_results = written["platforms"]
         for name, report in text_results.items():
             fits = report["ok"] or report["enforcement"] != "hard"
