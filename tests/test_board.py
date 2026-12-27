@@ -562,3 +562,33 @@ def test_clipboard_fallback_result(clipboard, result, action, message, status, n
         "fallbackCalls": fallback_calls,
         "textareas": 0,
     }
+
+
+def test_action_names_identify_their_target_and_platform(tmp_path):
+    job_dir = tmp_path / "job"
+    manifest = _manifest(job_dir)
+    manifest["targets"].append(
+        {"id": "special", "platform": 'A&B "C" <D>', "kind": "image", "status": "ready",
+         "input": "in1", "file": "ready/instagram/feed.jpg", "width": 1080, "height": 1350,
+         "checks": [], "repairs": []})
+    manifest["copy"]["youtube"] = {"parts": ["Short"], "counts": [5], "unit": "chars", "limit": 100, "ok": True}
+    manifest["copy"]["A&B 'C'"] = {"parts": ["Hi"], "counts": [2], "unit": "chars", "limit": 100, "ok": True}
+    paths = write_board(job_dir, manifest)
+    for key in ("board", "board_inline"):
+        html = Path(paths[key]).read_text(encoding="utf-8")
+        open_labels = re.findall(r'<a class="btn" href="[^"]*" aria-label="([^"]*)">Open</a>', html)
+        copy_labels = re.findall(
+            r'<button type="button" class="btn primary" data-copy-text="[^"]*" aria-label="([^"]*)">Copy text</button>',
+            html,
+        )
+        assert len(open_labels) == 4 and len(set(open_labels)) == 4
+        assert len(copy_labels) == 4 and len(set(copy_labels)) == 4
+        assert all(label.startswith("Open ") for label in open_labels)
+        assert all(label.startswith("Copy text ") for label in copy_labels)
+        assert "Open Instagram · Feed" in open_labels
+        assert "Open Instagram · Reel" in open_labels
+        assert "Open A&amp;B &quot;C&quot; &lt;D&gt;" in open_labels
+        assert "Copy text for Instagram" in copy_labels
+        assert "Copy text for Threads" in copy_labels
+        assert "Copy text for YouTube Shorts" in copy_labels
+        assert "Copy text for A&amp;B &#x27;C&#x27;" in copy_labels

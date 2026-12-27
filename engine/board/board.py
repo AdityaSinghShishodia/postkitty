@@ -627,7 +627,7 @@ def build_card(target: dict, ctx: Ctx) -> str:
     alt_html = f'<p class="alt"><b>Alt text</b> {esc(alt)}</p>' if alt else ""
     actions = []
     if file_rel:
-        actions.append(f'<a class="btn" href="{esc(file_rel)}">Open</a>')
+        actions.append(f'<a class="btn" href="{esc(file_rel)}" aria-label="Open {esc(target_label(target))}">Open</a>')
     actions.append(adjust_html(target, ctx))
     actions.append('<span class="hermes-status" role="status"></span>')
 
@@ -800,13 +800,15 @@ def build_copy_card(platform: str, info: dict, ctx: Ctx) -> str:
     post = f"ready/{platform}/post.txt"
     if (ctx.job_dir / post).is_file():
         links = f' <a href="{esc(post)}">post.txt</a>'
+    heading = PLATFORM_COPY_NAMES.get(platform, platform_name(platform))
     return (
         '<article class="copy-card">'
-        f'<div class="copy-head"><h3>{esc(PLATFORM_COPY_NAMES.get(platform, platform_name(platform)))}</h3>'
+        f'<div class="copy-head"><h3>{esc(heading)}</h3>'
         f'<span class="counts{" over" if over else ""}">{esc(summary)}</span></div>'
         f'{meter}<div class="parts">{"".join(rendered)}</div>'
         f'<p class="tags">{esc(tag_line + fold_note)}{links}</p>'
-        f'<button type="button" class="btn primary" data-copy-text="{esc(joined)}">Copy text</button>'
+        f'<button type="button" class="btn primary" data-copy-text="{esc(joined)}" '
+        f'aria-label="Copy text for {esc(heading)}">Copy text</button>'
         '</article>'
     )
 
