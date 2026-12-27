@@ -1,6 +1,7 @@
 """The /postkitty slash command and the ``hermes postkitty`` terminal command, both without the model."""
 
 import argparse
+import json
 import os
 import re
 
@@ -368,3 +369,53 @@ def test_cli_redo_on_a_real_job_and_its_errors(out_dir, tmp_path, capsys, stub_i
         assert captured.err.startswith("postkitty: ") and captured.err.count("\n") == 1
     assert cli.run(parse()) == 2
     assert "redo" in capsys.readouterr().out
+
+
+def test_cli_check_all_targets_checks_every_photo_target_in_order(out_dir, tmp_path, capsys):
+    from postkitty.engine import pipeline
+
+    photo = wide_photo(tmp_path)
+    expected = pipeline.check_targets(str(photo))
+    assert len(expected) > 1 and "x_image" in expected and "tiktok" not in expected
+
+    assert cli.run(parse("check", str(photo), "--all-targets")) == 1
+    verdicts = [line for line in capsys.readouterr().out.splitlines() if line.startswith("wide shot.jpg ")]
+    assert [re.search(r"for (\w+)\.$", line).group(1) for line in verdicts] == expected
+    assert "wide shot.jpg passes every check that blocks an upload for x_image." in verdicts
+    assert "wide shot.jpg does not pass for instagram_story." in verdicts
+
+    assert cli.run(parse("check", str(photo), "--all-targets", "--json")) == 1
+    payload = json.loads(capsys.readouterr().out)
+    assert payload["file"] == str(photo.resolve())
+    assert payload["pass"] is False
+    assert [item["target"] for item in payload["targets"]] == expected
+    assert all({"file", "target", "pass", "checks"} <= item.keys() for item in payload["targets"])
+    by_target = {item["target"]: item["pass"] for item in payload["targets"]}
+    assert by_target["x_image"] is True and by_target["instagram_story"] is False
+
+
+def test_cli_check_all_targets_exits_zero_when_every_target_passes(out_dir, capsys, monkeypatch):
+    from postkitty.engine import pipeline
+
+    monkeypatch.setattr(pipeline, "check_targets", lambda path: ["instagram_feed", "x_image"])
+    monkeypatch.setattr(pipeline, "check", lambda args: {
+        "file": args["path"], "target": args["target"], "pass": True, "checks": "all checks pass"})
+    assert cli.run(parse("check", "photo.jpg", "--all-targets")) == 0
+    assert len(capsys.readouterr().out.splitlines()) == 2
+    assert cli.run(parse("check", "photo.jpg", "--all-targets", "--json")) == 0
+    assert json.loads(capsys.readouterr().out)["pass"] is True
+
+
+def test_cli_check_all_targets_errors(out_dir, tmp_path, capsys, monkeypatch):
+    from postkitty.engine import pipeline
+
+    with pytest.raises(SystemExit) as exc:
+        parse("check", "photo.jpg", "--target", "x", "--all-targets")
+    assert exc.value.code == 2
+    assert "not allowed with argument" in capsys.readouterr().err
+
+    assert cli.run(parse("check", str(tmp_path / "missing.jpg"), "--all-targets")) == 2
+    assert capsys.readouterr().err.startswith("postkitty: ")
+
+    monkeypatch.setattr(pipeline, "check_targets", lambda path: [])
+    assert cli.run(parse("check", "photo.jpg", "--all-targets")) == 2
