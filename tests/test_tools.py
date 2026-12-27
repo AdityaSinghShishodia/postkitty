@@ -503,6 +503,55 @@ def test_rescan_with_new_inputs_drops_stale_targets_and_ready_media(out_dir, tmp
     assert call(tools.check, job=job)["targets"] == {}
 
 
+def test_rescan_same_input_reconciles_targets_and_keeps_text_files(out_dir, tmp_path, stub_image_engine):
+    photo = tmp_path / "a.jpg"
+    Image.new("RGB", (1600, 1200), "orange").save(photo)
+    job = call(tools.scan, inputs=[str(photo)], platforms=["x", "instagram_feed"])["job"]
+    call(tools.make, job=job)
+    job_dir = out_dir / job
+    call(tools.write, job=job, drafts={"x": "keep me"}, alt_text={"x_image": "Orange square."})
+    thread = job_dir / "ready/x/thread.txt"
+    thread.write_text("1/2 keep\n")
+    x_file, ig_file = job_dir / "ready/x/image.jpg", job_dir / "ready/instagram/feed.jpg"
+    ig_bytes = ig_file.read_bytes()
+
+    same = call(tools.scan, job=job, inputs=[str(photo)], platforms=["x", "instagram_feed"])
+    assert {p["id"] for p in same["plan"]} == {"x_image", "instagram_feed"}
+    assert x_file.is_file() and ig_file.is_file()
+    assert len(json.loads((job_dir / "manifest.json").read_text())["targets"]) == 2
+
+    out = call(tools.scan, job=job, inputs=[str(photo)], platforms=["instagram_feed"])
+    assert [p["id"] for p in out["plan"]] == ["instagram_feed"]
+    manifest = json.loads((job_dir / "manifest.json").read_text())
+    assert [t["id"] for t in manifest["targets"]] == ["instagram_feed"]
+    assert not x_file.exists() and ig_file.read_bytes() == ig_bytes
+    assert (job_dir / "ready/x/post.txt").read_text().strip() == "keep me"
+    assert thread.read_text().strip() == "1/2 keep"
+    assert "Orange square." in (job_dir / "ready/x/alt.txt").read_text()
+    assert list(call(tools.check, job=job)["targets"]) == ["instagram_feed"]
+
+
+def test_rescan_removes_every_media_file_of_a_dropped_target(out_dir, tmp_path, stub_image_engine):
+    photo = tmp_path / "a.jpg"
+    Image.new("RGB", (1600, 1200), "orange").save(photo)
+    job = call(tools.scan, inputs=[str(photo)], platforms=["x"])["job"]
+    job_dir = out_dir / job
+    names = {"file": "ready/x/video.mp4", "cover": "ready/x/video_cover.jpg",
+             "failed_file": "work/failed/x_image.jpg", "kept": "ready/x/image.jpg"}
+    for name in names.values():
+        (job_dir / name).parent.mkdir(parents=True, exist_ok=True)
+        (job_dir / name).write_bytes(b"data")
+    manifest_path = job_dir / "manifest.json"
+    manifest = json.loads(manifest_path.read_text())
+    manifest["targets"] = [{"id": "x_video", "file": names["file"], "cover": names["cover"]},
+                           {"id": "x_image", "failed_file": names["failed_file"], "kept": names["kept"]}]
+    manifest_path.write_text(json.dumps(manifest))
+
+    call(tools.scan, job=job, inputs=[str(photo)], platforms=["instagram_feed"])
+    assert json.loads(manifest_path.read_text())["targets"] == []
+    assert not [name for name in names.values() if (job_dir / name).exists()]
+
+
 def test_make_subset_and_failed_target_stays_out_of_ready(out_dir, tmp_path, stub_image_engine):
     photo = tmp_path / "me.jpg"
     Image.new("RGB", (1600, 1200), "orange").save(photo)
