@@ -276,6 +276,6 @@ def probe(path: Path, input_id: str) -> InputInfo:
     if suffix in _IMAGE_SUFFIXES:
         return _image_info(path, input_id, sha)
     raise ProbeError(
-        f"unsupported input type {suffix or '(no extension)'}; use a JPEG, PNG, WebP or GIF image "
-        "or an MP4, MOV, WebM video."
+        f"unsupported input type {suffix or '(no extension)'}; use a JPEG, PNG, WebP, GIF, BMP, TIFF, HEIC or AVIF "
+        "image or an MP4, MOV, M4V, WebM, MKV, AVI, MTS or M2TS video."
     )
