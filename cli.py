@@ -16,7 +16,7 @@ from .engine import doctor, job, pipeline, probe
 from .engine.detect import models
 from .engine.text import fit
 
-USAGE = "Usage: hermes postkitty <make|check|platforms|doctor|jobs> ..., see hermes postkitty --help"
+USAGE = "Usage: hermes postkitty <make|redo|check|platforms|doctor|jobs> ..., see hermes postkitty --help"
 
 
 def setup(subparser: argparse.ArgumentParser) -> None:
@@ -33,12 +33,17 @@ def setup(subparser: argparse.ArgumentParser) -> None:
     text.add_argument("--text", help="The post text, used as given")
     text.add_argument("--text-file", help="A UTF-8 file that holds the post text")
     make.add_argument("--platforms", help="Comma-separated platform names, for example x,linkedin")
-    make.add_argument("--layout", choices=pipeline.LAYOUTS, help="One layout for every target")
-    make.add_argument("--focus", help="auto, person:N, left, center, right or x:0.0-1.0")
-    make.add_argument("--captions", help="An .srt or .vtt file to burn into every video target")
     make.add_argument("--out", help="Folder for the job; default: the output folder setting")
     make.add_argument("--no-split-threads", action="store_true",
                       help="Do not split long X, Threads or Bluesky text into a thread")
+    redo = subs.add_parser("redo", help="Make one target of an existing job again")
+    redo.add_argument("job", help="The job id")
+    redo.add_argument("target", help="The target id, for example x_image")
+    for parser, targets in ((make, "every target"), (redo, "the target")):
+        parser.add_argument("--layout", choices=pipeline.LAYOUTS, help=f"One layout for {targets}")
+        parser.add_argument("--focus", help="auto, person:N, left, center, right or x:0.0-1.0")
+    make.add_argument("--captions", help="An .srt or .vtt file to burn into every video target")
+    redo.add_argument("--captions", help="An .srt or .vtt file to burn into a video target, or none to take them off")
     for parser in (setup_check, listing, check, make):
         parser.add_argument("--json", action="store_true", help="Print the result as one JSON object")
     recent = subs.add_parser("jobs", help="List recent jobs in the output folder, newest first")
@@ -76,6 +81,8 @@ def run(args: argparse.Namespace) -> int:
                 return _check(args)
             if sub == "make":
                 return _make(args)
+            if sub == "redo":
+                return _redo(args)
             if sub == "jobs":
                 return _jobs(args)
     except (ValueError, KeyError, OSError, probe.ProbeError, pipeline.Unavailable, models.ModelUnavailable) as exc:
@@ -105,6 +112,11 @@ def _check(args: argparse.Namespace) -> int:
     else:
         print(command.check_text(result))
     return 0 if result["pass"] else 1
+
+
+def _print_target(row: dict) -> None:
+    detail = row.get("file") or row.get("reason") or "; ".join(row.get("problems", []))
+    print(f"{row['target']:<20} {row['status']:<10} {detail}")
 
 
 def _make(args: argparse.Namespace) -> int:
@@ -143,14 +155,20 @@ def _make(args: argparse.Namespace) -> int:
     made = pipeline.make({"job": scan["job"], "overrides": overrides})
     for row in made["targets"]:
         if not args.json:
-            detail = row.get("file") or row.get("reason") or "; ".join(row.get("problems", []))
-            print(f"{row['target']:<20} {row['status']:<10} {detail}")
+            _print_target(row)
         ready = ready and row["status"] in {"ready", "repaired"}
     if args.json:
         _print_json({"notes": scan["notes"], "text": text_results, "targets": made["targets"], "job_dir": scan["job_dir"]})
     else:
         print(f"job folder: {scan['job_dir']}")
     return 0 if ready else 1
+
+
+def _redo(args: argparse.Namespace) -> int:
+    override = {key: value for key in ("layout", "focus", "captions") if (value := getattr(args, key))}
+    (row,) = pipeline.redo({"job": args.job, "target": args.target, **override})["targets"]
+    _print_target(row)
+    return 0 if row["status"] in {"ready", "repaired"} else 1
 
 
 def _jobs(args: argparse.Namespace) -> int:
