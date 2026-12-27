@@ -592,3 +592,37 @@ def test_action_names_identify_their_target_and_platform(tmp_path):
         assert "Copy text for Threads" in copy_labels
         assert "Copy text for YouTube Shorts" in copy_labels
         assert "Copy text for A&amp;B &#x27;C&#x27;" in copy_labels
+
+
+def test_copy_cards_link_their_matching_text_file(tmp_path):
+    job_dir = tmp_path / "job"
+    manifest = _manifest(job_dir)
+    ready = job_dir / "ready"
+    (ready / "youtube").mkdir()
+    (ready / "linkedin").mkdir()
+    manifest["copy"]["x"] = {"parts": ["One X post"], "counts": [10], "unit": "x_weighted", "limit": 280, "ok": True}
+    manifest["copy"]["youtube"] = {"parts": ["Short title"], "counts": [11], "unit": "codepoints", "limit": 100, "ok": True}
+    manifest["copy"]["bluesky"] = {"parts": ["Missing post"], "counts": [12], "unit": "graphemes", "limit": 300, "ok": True}
+    manifest["copy"]["linkedin"] = {"parts": ["Part one", "Part two"], "counts": [8, 8], "unit": "codepoints",
+                                    "limit": 3000, "ok": True}
+    (ready / "instagram" / "thread.txt").write_text("one\n\n---\n\ntwo\n", encoding="utf-8")
+    (ready / "instagram" / "post.txt").write_text("stale\n", encoding="utf-8")
+    (ready / "threads" / "post.txt").write_text("stale\n", encoding="utf-8")
+    (ready / "x" / "post.txt").write_text("one\n", encoding="utf-8")
+    (ready / "x" / "thread.txt").write_text("stale\n", encoding="utf-8")
+    (ready / "youtube" / "post.txt").write_text("short\n", encoding="utf-8")
+    (ready / "linkedin" / "thread.txt").write_text("one\n\n---\n\ntwo\n", encoding="utf-8")
+    paths = write_board(job_dir, manifest)
+    for key in ("board", "board_inline"):
+        html = Path(paths[key]).read_text(encoding="utf-8")
+        links = re.findall(r'<a href="(ready/[^"]+\.txt)"(?: aria-label="([^"]*)")?>([^<]+)</a>', html)
+        assert links == [
+            ("ready/instagram/thread.txt", "Open thread.txt for Instagram", "thread.txt"),
+            ("ready/x/post.txt", "Open post.txt for X", "post.txt"),
+            ("ready/youtube/post.txt", "Open post.txt for YouTube Shorts", "post.txt"),
+            ("ready/linkedin/thread.txt", "Open thread.txt for LinkedIn", "thread.txt"),
+        ]
+        assert len({label for _, label, _ in links}) == len(links)
+        for stale in ("ready/instagram/post.txt", "ready/threads/post.txt", "ready/threads/thread.txt",
+                      "ready/x/thread.txt", "ready/bluesky/post.txt", "ready/bluesky/thread.txt"):
+            assert stale not in html
