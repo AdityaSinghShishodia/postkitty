@@ -201,6 +201,8 @@ Options of `make`:
 
 `check` takes `--target ID`, a target id or a platform name. Without it, a file that fits one target is checked against that one. Otherwise the command lists the targets to choose from and exits with `2`.
 
+`check --all-targets` checks the file against every target that takes it and prints each verdict. It exits with `0` when all of them pass and `1` when any fails. With `--json` it prints one object with `file`, `pass` for all targets together, and the results in `targets`. It cannot be combined with `--target`.
+
 The command is available in the `hermes` program on the machine where the plugin is installed and turned on. Hermes versions that cannot register terminal commands leave it out, and the tools and `/postkitty` work as before.
 
 ## Settings

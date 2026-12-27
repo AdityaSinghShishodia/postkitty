@@ -26,7 +26,10 @@ def setup(subparser: argparse.ArgumentParser) -> None:
     listing.add_argument("name", nargs="?", default="", help="One platform, for example tiktok")
     check = subs.add_parser("check", help="Check a file against one target without rendering")
     check.add_argument("file")
-    check.add_argument("--target", help="Target id or platform name, for example tiktok")
+    target = check.add_mutually_exclusive_group()
+    target.add_argument("--target", help="Target id or platform name, for example tiktok")
+    target.add_argument("--all-targets", action="store_true",
+                        help="Check the file against every target that takes it")
     make = subs.add_parser("make", help="Make and check every file for one post")
     make.add_argument("files", nargs="*", help="Photos or a landscape video")
     text = make.add_mutually_exclusive_group()
@@ -96,22 +99,22 @@ def run(args: argparse.Namespace) -> int:
 
 
 def _check(args: argparse.Namespace) -> int:
-    target = args.target
-    if not target:
-        options = pipeline.check_targets(args.file)
-        if len(options) != 1:
-            message = f"Give --target, one of: {', '.join(options)}"
-            if args.json:
-                raise ValueError(message)
-            print(message, file=sys.stderr)
-            return 2
-        target = options[0]
-    result = pipeline.check({"path": args.file, "target": target})
+    targets = [args.target] if args.target else pipeline.check_targets(args.file)
+    if len(targets) != 1 and not (args.all_targets and targets):
+        message = f"Give --target, one of: {', '.join(targets)}"
+        if args.json:
+            raise ValueError(message)
+        print(message, file=sys.stderr)
+        return 2
+    results = [pipeline.check({"path": args.file, "target": target}) for target in targets]
+    passed = all(result["pass"] for result in results)
     if args.json:
-        _print_json(result)
+        every = {"file": results[0]["file"], "pass": passed, "targets": results}
+        _print_json(every if args.all_targets else results[0])
     else:
-        print(command.check_text(result))
-    return 0 if result["pass"] else 1
+        for result in results:
+            print(command.check_text(result))
+    return 0 if passed else 1
 
 
 def _print_target(row: dict) -> None:
