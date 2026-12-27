@@ -219,6 +219,23 @@ def test_list_jobs_limits_and_rejects_non_positive_limit(tmp_path):
         jobs.list_jobs(out, limit=0)
 
 
+def test_list_jobs_counts_the_texts_of_a_text_only_job(tmp_path):
+    job = jobs.create_job(tmp_path, [], "post")
+    copy = {"x": {"ok": True}, "linkedin": {"ok": True}, "bluesky": {"ok": False}}
+    jobs.save_manifest(job, {**jobs.load_manifest(job), "copy": copy})
+
+    row = jobs.list_jobs(tmp_path)[0]
+    assert (row["ready"], row["failed"], row["error"]) == (2, 1, None)
+
+
+def test_list_jobs_leaves_out_a_job_deleted_while_listing(tmp_path, monkeypatch):
+    job = jobs.create_job(tmp_path, [], "post")
+    found = [tmp_path / "gone" / "manifest.json", job.manifest_path]
+    monkeypatch.setattr(jobs.Path, "glob", lambda self, pattern: iter(found))
+
+    assert [row["id"] for row in jobs.list_jobs(tmp_path)] == [job.id]
+
+
 def test_list_jobs_reports_damaged_manifest_and_keeps_other_jobs(tmp_path):
     bad = jobs.create_job(tmp_path, [], "bad")
     bad.manifest_path.write_bytes(b'{"schema": "postkitty.manifest/1", "tar')

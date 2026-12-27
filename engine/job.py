@@ -152,14 +152,20 @@ def list_jobs(out_dir: Path, limit: int = 20) -> list[dict]:
     out = Path(out_dir).expanduser()
     found = []
     for path in out.glob("*/manifest.json"):
+        try:
+            written = path.stat().st_mtime
+        except OSError:  # deleted since the folder was read, or a broken link
+            continue
         # A damaged manifest has no creation time to read, so its last write stands in.
-        created = datetime.fromtimestamp(path.stat().st_mtime).astimezone()
+        created = datetime.fromtimestamp(written).astimezone()
         statuses, error = [], None
         try:
             manifest = load_manifest(open_job(out, path.parent.name))
             created = datetime.fromisoformat(manifest["created"])
             statuses = [item["status"] for item in manifest["targets"]]
-        except (OSError, ValueError, KeyError, TypeError) as exc:
+            # Text results have no status, only whether they fit.
+            statuses += ["ready" if text["ok"] else "failed" for text in manifest["copy"].values()]
+        except (OSError, ValueError, KeyError, TypeError, AttributeError) as exc:
             error = str(exc)
         board = path.with_name("board.html")
         found.append((created, {
