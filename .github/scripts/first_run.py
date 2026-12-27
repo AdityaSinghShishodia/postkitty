@@ -279,18 +279,27 @@ def phase_photo(call, slash, photo: Path) -> None:
     verify = call("postkitty_check", {"job": scan["job"]}, "photo-4-check")
     expect_no_error(verify, "check")
     check(verify.get("all_pass") is True, "postkitty_check passes every ready file")
+    # Instagram feed allows 4:5 to 1.91:1; the 2752x1536 sample photo is 1.79:1, so it passes.
     outside = call("postkitty_check", {"path": str(photo), "target": "instagram_feed"}, "photo-5-check-source")
     expect_no_error(outside, "check of the source photo")
-    failing = failing_checks(outside)
-    check(outside.get("pass") is False and "image.aspect" in failing,
-          f"the uncropped source photo fails instagram_feed on its aspect ratio (failing: {sorted(failing)})")
+    check(outside.get("pass") is True,
+          f"the uncropped source photo passes instagram_feed (checks: {outside.get('checks')})")
     made = call("postkitty_check", {"path": str(job_dir / "ready" / "x" / "image.jpg"), "target": "x_image"},
                 "photo-6-check-path")
     expect_no_error(made, "check of a made file by path")
     check(made.get("pass") is True, f"the made X image passes x_image when checked by path ({made.get('checks')})")
+    # Instagram Story publishes no size limit, so outside files fall back to exact 1080x1920.
+    wrong_size = call("postkitty_check", {"path": str(photo), "target": "instagram_story"}, "photo-7-check-source-fail")
+    expect_no_error(wrong_size, "check of the source photo against instagram_story")
+    failing = failing_checks(wrong_size)
+    check(wrong_size.get("pass") is False and {"image.width", "image.height", "image.aspect"} <= failing,
+          f"the landscape source photo fails instagram_story on its size (failing: {sorted(failing)})")
     reply = slash(f"check {shlex.quote(str(photo))} instagram_feed")
-    check(has_line(reply, rf"{re.escape(photo.name)} does not pass for instagram_feed\.$") and has_line(reply, r"\s+Fix: "),
-          "/postkitty check says the source photo does not pass instagram_feed and what to fix")
+    check(has_line(reply, rf"{re.escape(photo.name)} passes every check that blocks an upload for instagram_feed\.$"),
+          "/postkitty check says the source photo passes instagram_feed")
+    reply = slash(f"check {shlex.quote(str(photo))} instagram_story")
+    check(has_line(reply, rf"{re.escape(photo.name)} does not pass for instagram_story\.$") and has_line(reply, r"\s+Fix: "),
+          "/postkitty check says the source photo does not pass instagram_story and what to fix")
     reply = slash(f"check {shlex.quote(str(job_dir / 'ready' / 'x' / 'image.jpg'))} x_image")
     check(has_line(reply, r"image\.jpg passes every check that blocks an upload for x_image\.$"),
           "/postkitty check says the made X image passes x_image")
@@ -354,11 +363,17 @@ def phase_video(call, clip: Path) -> None:
     verify = call("postkitty_check", {"job": scan["job"]}, "video-5-check")
     expect_no_error(verify, "check")
     check(verify.get("all_pass") is True, "postkitty_check passes every ready file")
+    # TikTok only limits each side's length (360 to 4096 px) with no aspect limit, so the landscape clip passes.
     outside = call("postkitty_check", {"path": str(clip), "target": "tiktok"}, "video-6-check-source")
     expect_no_error(outside, "check of the source clip")
-    failing = failing_checks(outside)
-    check(outside.get("pass") is False and {"video.width", "video.height"} <= failing,
-          f"the landscape source clip fails tiktok on its size (failing: {sorted(failing)})")
+    check(outside.get("pass") is True,
+          f"the landscape source clip passes tiktok (checks: {outside.get('checks')})")
+    # YouTube Shorts publishes no size limit, so outside files fall back to exact 1080x1920.
+    wrong_size = call("postkitty_check", {"path": str(clip), "target": "youtube_shorts"}, "video-7-check-source-fail")
+    expect_no_error(wrong_size, "check of the source clip against youtube_shorts")
+    failing = failing_checks(wrong_size)
+    check(wrong_size.get("pass") is False and {"video.width", "video.height"} <= failing,
+          f"the landscape source clip fails youtube_shorts on its size (failing: {sorted(failing)})")
 
 
 def main(argv: list[str]) -> int:

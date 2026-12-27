@@ -213,11 +213,16 @@ jobs:
           hermes postkitty doctor 2>&1 | tee "$log"
           hermes postkitty platforms tiktok 2>&1 | tee -a "$log"
           grep -q "tiktok: 1080x1920 video" "$log"
-          # Exit code 1 means the file was checked and does not pass; a landscape clip must not pass TikTok.
+          # TikTok only limits each side's length (360 to 4096 px) with no aspect limit, so the landscape clip passes.
+          hermes postkitty check "$MEDIA_DIR/$CLIP" --target tiktok 2>&1 | tee -a "$log"
+          grep -Fq "$CLIP passes every check that blocks an upload for tiktok." "$log"
+          # YouTube Shorts publishes no size limit, so outside files fall back to exact 1080x1920; exit code 1 means it does not pass.
           code=0
-          hermes postkitty check "$MEDIA_DIR/$CLIP" --target tiktok 2>&1 | tee -a "$log" || code=$?
+          out=$(hermes postkitty check "$MEDIA_DIR/$CLIP" --target youtube_shorts 2>&1) || code=$?
+          printf '%s\n' "$out" | tee -a "$log"
           test "$code" -eq 1
-          grep -q "$CLIP does not pass for tiktok" "$log"
+          grep -Fq "$CLIP does not pass for youtube_shorts." <<< "$out"
+          grep -q "^  Fix: " <<< "$out"
           hermes postkitty make --text "Episode 42 is out. Reframing landscape video for vertical feeds." --platforms x,linkedin 2>&1 | tee -a "$log"
           grep -q "^job folder: " "$log"
 
