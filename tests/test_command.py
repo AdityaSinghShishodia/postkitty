@@ -312,3 +312,59 @@ def test_cli_jobs_limit_and_usage(out_dir, capsys):
 
     assert cli.run(parse()) == 2
     assert "jobs" in capsys.readouterr().out
+
+
+@pytest.mark.parametrize("status,detail_key,detail,code", [
+    ("ready", "file", "ready/x/image.jpg", 0),
+    ("repaired", "file", "ready/x/image.jpg", 0),
+    ("failed", "problems", ["Too large."], 1),
+    ("skipped", "reason", "Photos cannot be made here.", 1),
+])
+def test_cli_redo_calls_pipeline_redo_and_prints_row(out_dir, capsys, monkeypatch, status, detail_key, detail, code):
+    from postkitty.engine import pipeline
+
+    calls = []
+    monkeypatch.setattr(pipeline, "redo", lambda args: calls.append(args) or {
+        "targets": [{"target": "x_image", "status": status, detail_key: detail}],
+    })
+    assert cli.run(parse("redo", "job-1", "x_image", "--layout", "pad")) == code
+    assert calls == [{"job": "job-1", "target": "x_image", "layout": "pad"}]
+    lines = capsys.readouterr().out.splitlines()
+    expected = "; ".join(detail) if isinstance(detail, list) else detail
+    assert len(lines) == 1
+    assert "x_image" in lines[0] and status in lines[0] and expected in lines[0]
+
+
+def test_cli_redo_forwards_focus_and_captions(out_dir, capsys, monkeypatch):
+    from postkitty.engine import pipeline
+
+    calls = []
+    monkeypatch.setattr(pipeline, "redo", lambda args: calls.append(args) or {
+        "targets": [{"target": "tiktok", "status": "ready", "file": "ready/tiktok/video.mp4"}],
+    })
+    assert cli.run(parse("redo", "job-1", "tiktok", "--focus", "person:1", "--captions", "talk.srt")) == 0
+    assert calls == [{"job": "job-1", "target": "tiktok", "focus": "person:1", "captions": "talk.srt"}]
+    assert "tiktok" in capsys.readouterr().out
+
+
+def test_cli_redo_on_a_real_job_and_its_errors(out_dir, tmp_path, capsys, stub_image_engine):
+    photo = wide_photo(tmp_path, "team.jpg")
+    assert cli.run(parse("make", str(photo), "--platforms", "x")) == 0
+    capsys.readouterr()
+    job_id = next(out_dir.iterdir()).name
+    assert cli.run(parse("redo", job_id, "x_image", "--layout", "pad")) == 0
+    assert "ready/x/" in capsys.readouterr().out
+    captions = tmp_path / "talk.srt"
+    captions.write_text("1\n00:00:00,000 --> 00:00:01,000\nHello\n", encoding="utf-8")
+    for argv in (
+        ("redo", job_id, "x_image"),
+        ("redo", "no-such-job", "x_image", "--layout", "pad"),
+        ("redo", job_id, "tiktok", "--layout", "pad"),
+        ("redo", job_id, "x_image", "--captions", str(captions)),
+    ):
+        assert cli.run(parse(*argv)) == 2
+        captured = capsys.readouterr()
+        assert captured.out == ""
+        assert captured.err.startswith("postkitty: ") and captured.err.count("\n") == 1
+    assert cli.run(parse()) == 2
+    assert "redo" in capsys.readouterr().out
