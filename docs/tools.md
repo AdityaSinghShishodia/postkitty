@@ -192,6 +192,7 @@ Options of `make`:
 | `--focus VALUE` | `auto`, `person:N`, `left`, `center`, `right` or `x:0.0` to `x:1.0`. |
 | `--captions FILE` | An `.srt` or `.vtt` file to burn into every video target. |
 | `--out DIR` | The folder for the job. Without it, the `output_dir` setting. |
+| `--no-split-threads` | Do not split X, Threads or Bluesky text over the limit into a numbered thread. Without it, long text is split into `thread.txt`. |
 
 `check` takes `--target ID`, a target id or a platform name. Without it, a file that fits one target is checked against that one. Otherwise the command lists the targets to choose from and exits with `2`.
 
