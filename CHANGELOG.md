@@ -2,6 +2,13 @@
 
 All notable changes to postkitty are recorded here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.2.2](https://github.com/mertkayacs/postkitty/compare/v1.2.1...v1.2.2) (2026-12-27)
+
+
+### Bug Fixes
+
+* **board:** refresh the review board after a write ([#79](https://github.com/mertkayacs/postkitty/issues/79)) ([abadbc5](https://github.com/mertkayacs/postkitty/commit/abadbc545fd0070f1e90a4289e6c534e09fd7337))
+
 ## [1.2.1](https://github.com/mertkayacs/postkitty/compare/v1.2.0...v1.2.1) (2026-12-27)
 
 
