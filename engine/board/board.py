@@ -425,11 +425,27 @@ def target_media(target: dict, ctx: Ctx) -> tuple[str, bool]:
     return "", False
 
 
+def kept_frame(kept: str, kind: Any, ctx: Ctx) -> dict:
+    """The size and cover of a kept file, read from disk: a failed redo stores neither."""
+    picture = Path(kept)
+    if kind == "video":
+        picture = picture.with_name(f"{picture.stem}_cover.jpg")
+    try:
+        with Image.open(ctx.job_dir / picture) as image:
+            width, height = _upright(image).size
+    except Exception:
+        return {}
+    return {"width": width, "height": height,
+            "cover": picture.as_posix() if kind == "video" else None}
+
+
 def media_html(target: dict, ctx: Ctx, alt: str, overlay: str = "") -> str:
     """One media frame with the target's exact aspect; previews are never cropped."""
-    width, height = target_dims(target)
     kind = target.get("kind")
     file_rel, is_kept = target_media(target, ctx)
+    if is_kept:
+        target = {**target, **kept_frame(file_rel, kind, ctx)}
+    width, height = target_dims(target)
     cover_rel = target.get("cover")
     style = f"--ar: {width} / {height}; --ar-n: {width / height:.5f}"
     label = target_label(target)

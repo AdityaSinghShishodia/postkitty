@@ -329,23 +329,21 @@ def test_failed_redo_uses_existing_kept_file_and_ignores_missing_kept(tmp_path):
         {
             "id": "x_image", "platform": "x", "kind": "image", "status": "failed",
             "input": "in1", "file": None, "kept": "ready/x/image.jpg",
-            "width": 1600, "height": 900, "layout": {"mode": "crop", "note": ""},
+            "layout": {"mode": "crop", "note": ""},
             "reason": "could not be rendered: focus person is not present",
             "checks": [], "repairs": [],
         },
         {
             "id": "instagram_reel", "platform": "instagram", "kind": "video", "status": "failed",
             "input": "in1", "file": None, "kept": "ready/instagram/reel.mp4",
-            "width": 1080, "height": 1920, "duration": 41.0,
             "layout": {"mode": "crop", "note": ""},
-            "checks": [{"id": "video.duration_max", "status": "fail", "hard": True,
-                        "message": "The video is too long."}],
-            "repairs": [],
+            "reason": "could not be rendered: focus person is not present",
+            "checks": [], "repairs": [],
         },
         {
             "id": "linkedin_image", "platform": "linkedin", "kind": "image", "status": "failed",
             "input": "in1", "file": None, "kept": "ready/linkedin/missing.jpg",
-            "width": 1080, "height": 1080, "layout": {"mode": "crop", "note": ""},
+            "layout": {"mode": "crop", "note": ""},
             "reason": "could not be rendered: missing",
             "checks": [], "repairs": [],
         },
@@ -361,6 +359,7 @@ def test_failed_redo_uses_existing_kept_file_and_ignores_missing_kept(tmp_path):
         image_card = cards["X · Image"]
         assert '<span class="pill failed">' in image_card and "Failed</span>" in image_card
         assert "Previous passing result" in image_card
+        assert "--ar: 1600 / 900;" in image_card
         assert 'href="ready/x/image.jpg"' in image_card
         assert 'aria-label="Open previous passing result for X · Image"' in image_card
         if key == "board":
@@ -373,10 +372,12 @@ def test_failed_redo_uses_existing_kept_file_and_ignores_missing_kept(tmp_path):
         assert "Previous passing result" in video_card
         assert 'href="ready/instagram/reel.mp4"' in video_card
         assert 'aria-label="Open previous passing result for Instagram · Reel"' in video_card
+        assert '<div class="frame video" style="--ar: 1080 / 1920;' in video_card
         if key == "board":
             assert '<source src="ready/instagram/reel.mp4" type="video/mp4">' in video_card
+            assert 'poster="ready/instagram/reel_cover.jpg"' in video_card
         else:
-            assert '<div class="frame video"' in video_card and 'class="play"' in video_card
+            assert '<img src="data:image/jpeg;base64,' in video_card and 'class="play"' in video_card
 
         missing_card = cards["LinkedIn · Image"]
         assert '<span class="pill failed">' in missing_card and "Failed</span>" in missing_card
