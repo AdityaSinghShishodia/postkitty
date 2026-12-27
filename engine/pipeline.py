@@ -527,8 +527,7 @@ def scan(args: dict) -> dict:
     job = jobs.create_job(jobs_dir(), paths, text, args.get("job"))
     with _locked(job):
         manifest = jobs.load_manifest(job)
-        if [e.get("sha256") for e in manifest.get("inputs", [])] != [i.sha256 for i in infos]:
-            _drop_targets(job, manifest)
+        same_inputs = [e.get("sha256") for e in manifest.get("inputs", [])] == [i.sha256 for i in infos]
         media, entries = _Media(job), []
         peek = None
         for info in infos:
@@ -577,6 +576,8 @@ def scan(args: dict) -> dict:
             if chosen and len(same) > 1:  # one job makes each platform file from one photo and one video
                 notes.append(f"{len(same)} {word}s were given. Each platform file is made from one {word}, and this "
                              f"job uses {chosen.path.name}. Run postkitty once per {word} for the others.")
+        # With other inputs every rendered target is stale; with the same ones, those no longer planned.
+        _drop_targets(job, manifest, {plan["id"] for plan in plans} if same_inputs else set())
         jobs.write_json(job.work / "scan.json", {"targets": plans, "inputs": entries, "peek": peek, "notes": notes})
         jobs.save_manifest(job, manifest)
         return {"job": job.id, "job_dir": str(job.root), "inputs": entries, "plan": plans,
@@ -599,13 +600,17 @@ def _kind_mismatch_notes(wanted: list[str], kinds: set[str]) -> list[str]:
     return notes
 
 
-def _drop_targets(job: jobs.Job, manifest: dict) -> None:
-    """A reused job with other inputs: every rendered target is stale, so remove its files and entries."""
+def _drop_targets(job: jobs.Job, manifest: dict, keep: set[str]) -> None:
+    """Remove the files and entries of the targets that are not in ``keep``."""
+    kept = []
     for entry in manifest.get("targets", []):
-        for key in ("file", "cover", "failed_file"):
+        if entry.get("id") in keep:
+            kept.append(entry)
+            continue
+        for key in ("file", "cover", "failed_file", "kept"):
             if entry.get(key):
                 (job.root / entry[key]).unlink(missing_ok=True)
-    manifest["targets"] = []
+    manifest["targets"] = kept
 
 
 def _image_peek(job: jobs.Job, info: probe.InputInfo) -> str:
