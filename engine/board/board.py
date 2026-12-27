@@ -796,11 +796,12 @@ def build_copy_card(platform: str, info: dict, ctx: Ctx) -> str:
     fold_note = ""
     if fold and any(len(p) > fold for p in parts[:1]):
         fold_note = f" · cut after about {fold} characters"
-    links = ""
-    post = f"ready/{platform}/post.txt"
-    if (ctx.job_dir / post).is_file():
-        links = f' <a href="{esc(post)}">post.txt</a>'
     heading = PLATFORM_COPY_NAMES.get(platform, platform_name(platform))
+    text_name = "post.txt" if len(parts) == 1 else "thread.txt"
+    text_file = f"ready/{platform}/{text_name}"
+    links = ""
+    if (ctx.job_dir / text_file).is_file():
+        links = f' <a href="{esc(text_file)}" aria-label="Open {text_name} for {esc(heading)}">{text_name}</a>'
     return (
         '<article class="copy-card">'
         f'<div class="copy-head"><h3>{esc(heading)}</h3>'
