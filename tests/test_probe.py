@@ -44,6 +44,23 @@ def test_missing_and_unsupported(tmp_path):
         probe.probe(odd, "in1")
 
 
+def test_unsupported_input_names_every_supported_format(tmp_path):
+    odd = tmp_path / "doc.pdf"
+    odd.write_bytes(b"%PDF")
+    with pytest.raises(probe.ProbeError) as exc_info:
+        probe.probe(odd, "in1")
+    message = str(exc_info.value)
+    assert ".pdf" in message
+    photo_names = ["JPEG", "PNG", "WebP", "GIF", "BMP", "TIFF", "HEIC", "AVIF"]
+    video_names = ["MP4", "MOV", "M4V", "WebM", "MKV", "AVI", "MTS", "M2TS"]
+    assert f"a {', '.join(photo_names[:-1])} or {photo_names[-1]} image" in message
+    assert f"an {', '.join(video_names[:-1])} or {video_names[-1]} video" in message
+    aliases = {".jpg": "JPEG", ".tif": "TIFF"}
+    for suffixes, names in ((probe._IMAGE_SUFFIXES, photo_names), (probe._VIDEO_SUFFIXES, video_names)):
+        upper_names = {name.upper() for name in names}
+        assert {aliases.get(suffix, suffix[1:].upper()) for suffix in suffixes} == upper_names
+
+
 def test_unreadable_heic_tells_the_user_what_to_do(tmp_path):
     photo = tmp_path / "IMG_0001.heic"
     photo.write_bytes(b"not a heic file")

@@ -160,7 +160,7 @@ Every error comes with a hint that says what to do next: scan again, fix the arg
 | Message | Meaning | What to do |
 |---|---|---|
 | `input file not found` | The path does not point to a file. | Give the full path, starting from `/` or the drive. |
-| `unsupported input type` | The file is not a photo or a video postkitty reads. | Use JPEG, PNG, WebP or GIF for photos and MP4, MOV or WebM for video. |
+| `unsupported input type` | The file is not a photo or a video postkitty reads. | Use JPEG, PNG, WebP, GIF, BMP, TIFF, HEIC or AVIF for photos and MP4, MOV, M4V, WebM, MKV, AVI, MTS or M2TS for video. |
 | `is an animated image` | An animated GIF, WebP or PNG is neither a photo nor a video here. | Export the frame you want as JPEG or PNG, or give a video. |
 | `HEIC and AVIF photos need the pillow-heif package` | Pillow cannot open the photo. | Export the photo as JPEG. |
 | `has no video stream` | The file holds audio only. | Give a video file. |
